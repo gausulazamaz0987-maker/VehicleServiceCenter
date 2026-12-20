@@ -69,6 +69,30 @@
     <Compile Include="Forms\Admin\ReportsForm.Designer.cs">
       <DependentUpon>ReportsForm.cs</DependentUpon>
     </Compile>
+    <Compile Include="Forms\Manager\ManagerDashboardForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Manager\ManagerDashboardForm.Designer.cs">
+      <DependentUpon>ManagerDashboardForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Manager\ManageServicesForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Manager\ManageServicesForm.Designer.cs">
+      <DependentUpon>ManageServicesForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Manager\ManagePaymentsForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Manager\ManagePaymentsForm.Designer.cs">
+      <DependentUpon>ManagePaymentsForm.cs</DependentUpon>
+    </Compile>
+    <Compile Include="Forms\Manager\ServiceRecordsForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Forms\Manager\ServiceRecordsForm.Designer.cs">
+      <DependentUpon>ServiceRecordsForm.cs</DependentUpon>
+    </Compile>
     <Compile Include="Forms\Receptionist\ReceptionistDashboardForm.cs">
       <SubType>Form</SubType>
     </Compile>

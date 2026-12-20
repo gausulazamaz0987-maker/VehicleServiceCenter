@@ -3,6 +3,7 @@ using System.Data.SqlClient;
 using System.Windows.Forms;
 using VehicleServiceCenter.Database;
 using VehicleServiceCenter.Forms.Admin;
+using VehicleServiceCenter.Forms.Manager;
 using VehicleServiceCenter.Forms.Receptionist;
 
 namespace VehicleServiceCenter.Forms
@@ -44,6 +45,12 @@ namespace VehicleServiceCenter.Forms
                     if (role == "Admin")
                     {
                         AdminDashboardForm dash = new AdminDashboardForm(fullName);
+                        dash.Show();
+                        this.Hide();
+                    }
+                    else if (role == "Manager")
+                    {
+                        ManagerDashboardForm dash = new ManagerDashboardForm(fullName);
                         dash.Show();
                         this.Hide();
                     }
