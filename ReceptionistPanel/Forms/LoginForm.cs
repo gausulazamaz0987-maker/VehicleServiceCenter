@@ -1,0 +1,67 @@
+using System;
+using System.Data.SqlClient;
+using System.Windows.Forms;
+using VehicleServiceCenter.Database;
+using VehicleServiceCenter.Forms.Receptionist;
+
+namespace VehicleServiceCenter.Forms
+{
+    public partial class LoginForm : Form
+    {
+        public LoginForm()
+        {
+            InitializeComponent();
+        }
+
+        private void btnLogin_Click(object sender, EventArgs e)
+        {
+            if (txtUsername.Text.Trim() == "" || txtPassword.Text.Trim() == "")
+            {
+                MessageBox.Show("Please enter Username and Password!");
+                return;
+            }
+
+            try
+            {
+                SqlConnection con = DbConnection.GetConnection();
+                con.Open();
+
+                SqlCommand cmd = new SqlCommand(
+                    "SELECT FullName, Role FROM Users WHERE Username=@username AND Password=@password", con);
+                cmd.Parameters.AddWithValue("@username", txtUsername.Text.Trim());
+                cmd.Parameters.AddWithValue("@password", txtPassword.Text.Trim());
+
+                SqlDataReader dr = cmd.ExecuteReader();
+
+                if (dr.Read())
+                {
+                    string fullName = dr["FullName"].ToString();
+                    string role = dr["Role"].ToString();
+                    dr.Close();
+                    con.Close();
+
+                    if (role == "Receptionist")
+                    {
+                        ReceptionistDashboardForm dash = new ReceptionistDashboardForm(fullName);
+                        dash.Show();
+                        this.Hide();
+                    }
+                    else
+                    {
+                        MessageBox.Show("Please login with a Receptionist account!");
+                    }
+                }
+                else
+                {
+                    dr.Close();
+                    con.Close();
+                    MessageBox.Show("Invalid Username or Password!");
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error: " + ex.Message);
+            }
+        }
+    }
+}
