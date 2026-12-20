@@ -4,6 +4,7 @@ using System.Windows.Forms;
 using VehicleServiceCenter.Database;
 using VehicleServiceCenter.Forms.Admin;
 using VehicleServiceCenter.Forms.Manager;
+using VehicleServiceCenter.Forms.Mechanic;
 using VehicleServiceCenter.Forms.Receptionist;
 
 namespace VehicleServiceCenter.Forms
@@ -29,7 +30,7 @@ namespace VehicleServiceCenter.Forms
                 con.Open();
 
                 SqlCommand cmd = new SqlCommand(
-                    "SELECT FullName, Role FROM Users WHERE Username=@username AND Password=@password", con);
+                    "SELECT UserID, FullName, Role FROM Users WHERE Username=@username AND Password=@password", con);
                 cmd.Parameters.AddWithValue("@username", txtUsername.Text.Trim());
                 cmd.Parameters.AddWithValue("@password", txtPassword.Text.Trim());
 
@@ -37,10 +38,15 @@ namespace VehicleServiceCenter.Forms
 
                 if (dr.Read())
                 {
+                    string userId = dr["UserID"].ToString();
                     string fullName = dr["FullName"].ToString();
                     string role = dr["Role"].ToString();
                     dr.Close();
                     con.Close();
+
+                    Session.UserId = userId;
+                    Session.Username = fullName;
+                    Session.Role = role;
 
                     if (role == "Admin")
                     {
@@ -57,6 +63,12 @@ namespace VehicleServiceCenter.Forms
                     else if (role == "Receptionist")
                     {
                         ReceptionistDashboardForm dash = new ReceptionistDashboardForm(fullName);
+                        dash.Show();
+                        this.Hide();
+                    }
+                    else if (role == "Mechanic")
+                    {
+                        MechanicDashboardForm dash = new MechanicDashboardForm(fullName);
                         dash.Show();
                         this.Hide();
                     }

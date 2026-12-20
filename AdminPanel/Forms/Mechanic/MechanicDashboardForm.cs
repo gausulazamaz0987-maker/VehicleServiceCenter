@@ -1,13 +1,8 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
 using System.Data;
 using System.Data.SqlClient;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
+using VehicleServiceCenter.Database;
 
 namespace VehicleServiceCenter.Forms.Mechanic
 {
@@ -19,68 +14,95 @@ namespace VehicleServiceCenter.Forms.Mechanic
             MechanicNav.Wire(this, btnDashboard, btnAssignedJobs, btnUpdateStatus, btnRepairDetails, btnLogout);
         }
 
+        public MechanicDashboardForm(string fullName) : this()
+        {
+            if (!string.IsNullOrEmpty(fullName))
+            {
+                Session.Username = fullName;
+            }
+        }
+
         private void MechanicDashboardForm_Load(object sender, EventArgs e)
         {
-            lblLoggedIn.Text = "Logged in: " + Session.Username + " (Mechanic)";
-            lblMyJobsCount.Text = CountJobs(null).ToString();
-            lblInProgressCount.Text = CountJobs("In Progress").ToString();
-            lblCompletedCount.Text = CountJobs("Completed").ToString();
-            LoadData();
-        }
-        private void grpActive_Enter(object sender, EventArgs e)
-        {
-
+            string displayUser = string.IsNullOrEmpty(Session.Username) ? "Mechanic" : Session.Username;
+            lblLoggedIn.Text = "Logged in: " + displayUser + " (Mechanic)";
+            MechanicNav.SyncBookingsToJobs();
+            LoadDashboardStatsAndData();
         }
 
-        void LoadData()
+        void LoadDashboardStatsAndData()
         {
-            SqlConnection con = new SqlConnection("Data Source=.\\SQLEXPRESS;Initial Catalog=VehicleServiceCenterDB;User ID=sa;Password=12345@54321;");
-            SqlDataAdapter da = new SqlDataAdapter(
-                @"SELECT j.JobID, j.BookingID, c.CustomerName, b.VehicleNumber,
-                         b.ServiceType, b.BookingDate AS AssignedDate,
-                         j.Status, j.StartDate, j.CompletionDate
-                  FROM Jobs j
-                  JOIN Bookings b ON j.BookingID = b.BookingID
-                  JOIN Customers c ON b.CustomerID = c.CustomerID
-                  WHERE j.MechanicID = @m
-                  ORDER BY j.JobID", con);
-            da.SelectCommand.Parameters.AddWithValue("@m", Session.UserId);
-            DataTable dt = new DataTable();
-            da.Fill(dt);
-            dgvActive.DataSource = dt;
-        }
+            try
+            {
+                SqlConnection con = DbConnection.GetConnection();
+                con.Open();
 
-        private int CountJobs(string status)
-        {
-            SqlConnection con = new SqlConnection("Data Source=.\\SQLEXPRESS;Initial Catalog=VehicleServiceCenterDB;User ID=sa;Password=12345@54321;");
-            string sql = "SELECT COUNT(*) FROM Jobs WHERE MechanicID=@m";
-            if (status != null) sql += " AND Status=@s";
+                SqlCommand cmdAll = new SqlCommand("SELECT COUNT(*) FROM Jobs", con);
+                lblMyJobsCount.Text = cmdAll.ExecuteScalar().ToString();
 
-            con.Open();
-            SqlCommand cmd = new SqlCommand(sql, con);
-            cmd.Parameters.AddWithValue("@m", Session.UserId);
-            if (status != null) cmd.Parameters.AddWithValue("@s", status);
-            int count = (int)cmd.ExecuteScalar();
-            con.Close();
-            return count;
+                SqlCommand cmdProg = new SqlCommand("SELECT COUNT(*) FROM Jobs WHERE JobStatus='In Progress'", con);
+                lblInProgressCount.Text = cmdProg.ExecuteScalar().ToString();
+
+                SqlCommand cmdDone = new SqlCommand("SELECT COUNT(*) FROM Jobs WHERE JobStatus='Completed'", con);
+                lblCompletedCount.Text = cmdDone.ExecuteScalar().ToString();
+
+                SqlDataAdapter da = new SqlDataAdapter(
+                    "SELECT JobID, BookingID, CustomerName, VehicleNumber, ServiceType, AssignedDate, JobStatus AS Status, StartDate, CompletionDate FROM Jobs ORDER BY JobID", con);
+                DataTable dt = new DataTable();
+                da.Fill(dt);
+                dgvActive.DataSource = dt;
+
+                con.Close();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error: " + ex.Message);
+            }
         }
 
         private void btnLogout_Click(object sender, EventArgs e)
         {
+        }
 
+        private void grpActive_Enter(object sender, EventArgs e)
+        {
         }
 
         private void grpActive_Enter_1(object sender, EventArgs e)
         {
-
         }
     }
 
-
     public static class MechanicNav
     {
-        public static void Wire(Form cur, Button dash, Button jobs,
-                                Button status, Button repair, Button logout)
+        public static void SyncBookingsToJobs()
+        {
+            try
+            {
+                SqlConnection con = DbConnection.GetConnection();
+                con.Open();
+                SqlCommand cmd = new SqlCommand(
+                    @"INSERT INTO Jobs (JobID, BookingID, CustomerName, VehicleNumber, ServiceType, AssignedDate, JobStatus)
+                      SELECT CASE WHEN b.BookingID LIKE 'B%' THEN 'J' + SUBSTRING(b.BookingID, 2, 19) ELSE LEFT('J' + b.BookingID, 20) END,
+                             b.BookingID,
+                             ISNULL(c.CustomerName, b.CustomerID),
+                             b.VehicleNumber,
+                             b.ServiceType,
+                             b.BookingDate,
+                             ISNULL(b.Status, 'Pending')
+                      FROM Bookings b
+                      LEFT JOIN Customers c ON b.CustomerID = c.CustomerID
+                      WHERE NOT EXISTS (SELECT 1 FROM Jobs j WHERE j.BookingID = b.BookingID)
+                        AND NOT EXISTS (SELECT 1 FROM Jobs j2 WHERE j2.JobID = CASE WHEN b.BookingID LIKE 'B%' THEN 'J' + SUBSTRING(b.BookingID, 2, 19) ELSE LEFT('J' + b.BookingID, 20) END)", con);
+                cmd.ExecuteNonQuery();
+                con.Close();
+            }
+            catch
+            {
+            }
+        }
+
+        public static void Wire(Form cur, Button dash, Button jobs, Button status, Button repair, Button logout)
         {
             dash.Click += (s, e) => GoTo(cur, new MechanicDashboardForm());
             jobs.Click += (s, e) => GoTo(cur, new AssignedJobsForm());
@@ -91,8 +113,11 @@ namespace VehicleServiceCenter.Forms.Mechanic
 
         public static void GoTo(Form cur, Form next)
         {
-            if (cur.GetType() == next.GetType()) { next.Dispose(); return; }
-            next.FormClosed += (s, e) => Application.Exit();
+            if (cur.GetType() == next.GetType())
+            {
+                next.Dispose();
+                return;
+            }
             next.Show();
             cur.Hide();
         }
@@ -101,7 +126,6 @@ namespace VehicleServiceCenter.Forms.Mechanic
         {
             Session.Clear();
             LoginForm login = new LoginForm();
-            login.FormClosed += (s, e) => Application.Exit();
             login.Show();
             cur.Hide();
         }

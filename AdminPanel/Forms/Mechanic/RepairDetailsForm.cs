@@ -1,13 +1,8 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
 using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms;
 using System.Data.SqlClient;
+using System.Windows.Forms;
+using VehicleServiceCenter.Database;
 
 namespace VehicleServiceCenter.Forms.Mechanic
 {
@@ -23,7 +18,10 @@ namespace VehicleServiceCenter.Forms.Mechanic
 
         private void RepairDetailsForm_Load(object sender, EventArgs e)
         {
-            lblLoggedIn.Text = "Logged in: " + Session.Username + " (Mechanic)";
+            string displayUser = string.IsNullOrEmpty(Session.Username) ? "Mechanic" : Session.Username;
+            lblLoggedIn.Text = "Logged in: " + displayUser + " (Mechanic)";
+            dgvRepairs.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            MechanicNav.SyncBookingsToJobs();
             txtRepairId.Text = NextRepairId();
             LoadRepairs();
         }
@@ -42,39 +40,48 @@ namespace VehicleServiceCenter.Forms.Mechanic
 
         private string NextRepairId()
         {
-            SqlConnection con = new SqlConnection("Data Source=.\\SQLEXPRESS;Initial Catalog=VehicleServiceCenterDB;User ID=sa;Password=12345@54321;");
-            con.Open();
-            SqlCommand cmd = new SqlCommand(
-                "SELECT ISNULL(MAX(CAST(SUBSTRING(RepairID,2,10) AS INT)),0)+1 FROM Repairs", con);
-            int next = (int)cmd.ExecuteScalar();
-            con.Close();
-            return "R" + next.ToString("000");
+            try
+            {
+                SqlConnection con = DbConnection.GetConnection();
+                con.Open();
+                SqlCommand cmd = new SqlCommand(
+                    "SELECT COUNT(*) + 1 FROM RepairDetails", con);
+                int next = Convert.ToInt32(cmd.ExecuteScalar());
+                con.Close();
+                return "R" + next.ToString("000");
+            }
+            catch
+            {
+                return "R001";
+            }
         }
 
         void LoadRepairs()
         {
-            SqlConnection con = new SqlConnection("Data Source=.\\SQLEXPRESS;Initial Catalog=VehicleServiceCenterDB;User ID=sa;Password=12345@54321;");
-            SqlDataAdapter da = new SqlDataAdapter(
-                @"SELECT r.RepairID, r.JobID, r.PartsUsed, r.RepairDescription,
-                         r.PartsCost, r.LaborCost, r.TotalCost
-                  FROM Repairs r JOIN Jobs j ON r.JobID = j.JobID
-                  WHERE j.MechanicID=@m ORDER BY r.RepairID", con);
-            da.SelectCommand.Parameters.AddWithValue("@m", Session.UserId);
-            DataTable dt = new DataTable();
-            da.Fill(dt);
-            dgvRepairs.DataSource = dt;
+            try
+            {
+                SqlConnection con = DbConnection.GetConnection();
+                SqlDataAdapter da = new SqlDataAdapter(
+                    "SELECT RepairID, JobID, PartsUsed, RepairDescription, PartsCost, LaborCost, TotalCost FROM RepairDetails ORDER BY RepairID", con);
+                DataTable dt = new DataTable();
+                da.Fill(dt);
+                dgvRepairs.DataSource = dt;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error: " + ex.Message);
+            }
         }
 
         private bool ValidateInput()
         {
-            if (txtJobId.Text.Trim() == "" || txtPartsUsed.Text.Trim() == "")
+            if (txtRepairId.Text.Trim() == "" || txtJobId.Text.Trim() == "" || txtPartsUsed.Text.Trim() == "")
             {
-                MessageBox.Show("Job ID and Parts Used are required.");
+                MessageBox.Show("Repair ID, Job ID, and Parts Used are required.");
                 return false;
             }
             decimal p, l;
-            if (!decimal.TryParse(txtPartsCost.Text, out p) ||
-                !decimal.TryParse(txtLaborCost.Text, out l) || p < 0 || l < 0)
+            if (!decimal.TryParse(txtPartsCost.Text, out p) || !decimal.TryParse(txtLaborCost.Text, out l) || p < 0 || l < 0)
             {
                 MessageBox.Show("Enter valid costs (numbers, 0 or more).");
                 return false;
@@ -82,30 +89,53 @@ namespace VehicleServiceCenter.Forms.Mechanic
             return true;
         }
 
-        private bool JobIsMine(string jobId)
+        private void btnInsert_Click(object sender, EventArgs e)
         {
-            SqlConnection con = new SqlConnection("Data Source=.\\SQLEXPRESS;Initial Catalog=VehicleServiceCenterDB;User ID=sa;Password=12345@54321;");
-            con.Open();
-            SqlCommand cmd = new SqlCommand("SELECT COUNT(*) FROM Jobs WHERE JobID=@j AND MechanicID=@m", con);
-            cmd.Parameters.AddWithValue("@j", jobId);
-            cmd.Parameters.AddWithValue("@m", Session.UserId);
-            int count = (int)cmd.ExecuteScalar();
-            con.Close();
-            return count > 0;
-        }
+            if (!ValidateInput()) return;
 
-        
-        private void RunWrite(string sql, string okMessage)
-        {
-            SqlConnection con = new SqlConnection("Data Source=.\\SQLEXPRESS;Initial Catalog=VehicleServiceCenterDB;User ID=sa;Password=12345@54321;");
             try
             {
                 decimal pc = Money(txtPartsCost.Text);
                 decimal lc = Money(txtLaborCost.Text);
 
+                SqlConnection con = DbConnection.GetConnection();
                 con.Open();
-                SqlCommand cmd = new SqlCommand(sql, con);
-                cmd.Parameters.AddWithValue("@id", txtRepairId.Text);
+                SqlCommand cmd = new SqlCommand(
+                    "INSERT INTO RepairDetails (RepairID, JobID, PartsUsed, RepairDescription, PartsCost, LaborCost, TotalCost) VALUES (@id, @job, @parts, @desc, @pc, @lc, @tc)", con);
+                cmd.Parameters.AddWithValue("@id", txtRepairId.Text.Trim());
+                cmd.Parameters.AddWithValue("@job", txtJobId.Text.Trim());
+                cmd.Parameters.AddWithValue("@parts", txtPartsUsed.Text.Trim());
+                cmd.Parameters.AddWithValue("@desc", txtDescription.Text.Trim());
+                cmd.Parameters.AddWithValue("@pc", pc);
+                cmd.Parameters.AddWithValue("@lc", lc);
+                cmd.Parameters.AddWithValue("@tc", pc + lc);
+                cmd.ExecuteNonQuery();
+                con.Close();
+
+                MessageBox.Show("Repair Details Inserted Successfully!");
+                LoadRepairs();
+                ClearForm();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error: " + ex.Message);
+            }
+        }
+
+        private void btnUpdate_Click(object sender, EventArgs e)
+        {
+            if (!ValidateInput()) return;
+
+            try
+            {
+                decimal pc = Money(txtPartsCost.Text);
+                decimal lc = Money(txtLaborCost.Text);
+
+                SqlConnection con = DbConnection.GetConnection();
+                con.Open();
+                SqlCommand cmd = new SqlCommand(
+                    "UPDATE RepairDetails SET JobID=@job, PartsUsed=@parts, RepairDescription=@desc, PartsCost=@pc, LaborCost=@lc, TotalCost=@tc WHERE RepairID=@id", con);
+                cmd.Parameters.AddWithValue("@id", txtRepairId.Text.Trim());
                 cmd.Parameters.AddWithValue("@job", txtJobId.Text.Trim());
                 cmd.Parameters.AddWithValue("@parts", txtPartsUsed.Text.Trim());
                 cmd.Parameters.AddWithValue("@desc", txtDescription.Text.Trim());
@@ -115,60 +145,58 @@ namespace VehicleServiceCenter.Forms.Mechanic
                 int n = cmd.ExecuteNonQuery();
                 con.Close();
 
-                MessageBox.Show(n > 0 ? okMessage : "Nothing changed. Check the Repair ID.");
-                ClearForm();
+                MessageBox.Show(n > 0 ? "Updated Successfully!" : "No record updated!");
                 LoadRepairs();
+                ClearForm();
             }
-            catch (SqlException ex)
+            catch (Exception ex)
             {
-                con.Close();
-                MessageBox.Show("Database error: " + ex.Message);
+                MessageBox.Show("Error: " + ex.Message);
             }
-        }
-
-        private void btnInsert_Click(object sender, EventArgs e)
-        {
-            if (!ValidateInput()) return;
-            if (!JobIsMine(txtJobId.Text.Trim()))
-            {
-                MessageBox.Show("This Job ID is not in your assigned jobs.");
-                return;
-            }
-            txtRepairId.Text = NextRepairId();
-            RunWrite("INSERT INTO Repairs(RepairID,JobID,PartsUsed,RepairDescription,PartsCost,LaborCost,TotalCost) VALUES(@id,@job,@parts,@desc,@pc,@lc,@tc)", "Repair saved.");
-        }
-
-        private void btnUpdate_Click(object sender, EventArgs e)
-        {
-            if (!ValidateInput()) return;
-            if (!JobIsMine(txtJobId.Text.Trim()))
-            {
-                MessageBox.Show("This Job ID is not in your assigned jobs.");
-                return;
-            }
-            RunWrite("UPDATE Repairs SET JobID=@job, PartsUsed=@parts, RepairDescription=@desc, PartsCost=@pc, LaborCost=@lc, TotalCost=@tc WHERE RepairID=@id", "Repair updated.");
         }
 
         private void btnDelete_Click(object sender, EventArgs e)
         {
-            if (dgvRepairs.CurrentRow == null || txtRepairId.Text == "")
+            if (txtRepairId.Text.Trim() == "")
             {
                 MessageBox.Show("Select a repair from the table first.");
                 return;
             }
-            if (MessageBox.Show("Delete this repair record?", "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
-            RunWrite("DELETE FROM Repairs WHERE RepairID=@id", "Repair deleted.");
+            if (MessageBox.Show("Delete this repair record?", "Confirm", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+
+            try
+            {
+                SqlConnection con = DbConnection.GetConnection();
+                con.Open();
+                SqlCommand cmd = new SqlCommand("DELETE FROM RepairDetails WHERE RepairID=@id", con);
+                cmd.Parameters.AddWithValue("@id", txtRepairId.Text.Trim());
+                int n = cmd.ExecuteNonQuery();
+                con.Close();
+
+                MessageBox.Show(n > 0 ? "Deleted Successfully!" : "No record deleted!");
+                LoadRepairs();
+                ClearForm();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error: " + ex.Message);
+            }
         }
 
         private void btnClear_Click(object sender, EventArgs e)
         {
             ClearForm();
+            LoadRepairs();
         }
 
         private void ClearForm()
         {
-            txtJobId.Clear(); txtPartsUsed.Clear(); txtDescription.Clear();
-            txtPartsCost.Clear(); txtLaborCost.Clear(); txtTotalCost.Clear();
+            txtJobId.Clear();
+            txtPartsUsed.Clear();
+            txtDescription.Clear();
+            txtPartsCost.Clear();
+            txtLaborCost.Clear();
+            txtTotalCost.Clear();
             txtRepairId.Text = NextRepairId();
         }
 
@@ -176,17 +204,16 @@ namespace VehicleServiceCenter.Forms.Mechanic
         {
             if (e.RowIndex < 0) return;
             DataGridViewRow r = dgvRepairs.Rows[e.RowIndex];
-            txtRepairId.Text = r.Cells["RepairID"].Value.ToString();
-            txtJobId.Text = r.Cells["JobID"].Value.ToString();
-            txtPartsUsed.Text = r.Cells["PartsUsed"].Value.ToString();
-            txtDescription.Text = r.Cells["RepairDescription"].Value.ToString();
-            txtPartsCost.Text = r.Cells["PartsCost"].Value.ToString();
-            txtLaborCost.Text = r.Cells["LaborCost"].Value.ToString();
+            txtRepairId.Text    = r.Cells["RepairID"].Value != null ? r.Cells["RepairID"].Value.ToString() : "";
+            txtJobId.Text       = r.Cells["JobID"].Value != null ? r.Cells["JobID"].Value.ToString() : "";
+            txtPartsUsed.Text   = r.Cells["PartsUsed"].Value != null ? r.Cells["PartsUsed"].Value.ToString() : "";
+            txtDescription.Text = r.Cells["RepairDescription"].Value != null ? r.Cells["RepairDescription"].Value.ToString() : "";
+            txtPartsCost.Text   = r.Cells["PartsCost"].Value != null ? r.Cells["PartsCost"].Value.ToString() : "";
+            txtLaborCost.Text   = r.Cells["LaborCost"].Value != null ? r.Cells["LaborCost"].Value.ToString() : "";
         }
 
         private void grpRepair_Enter(object sender, EventArgs e)
         {
-
         }
     }
 }

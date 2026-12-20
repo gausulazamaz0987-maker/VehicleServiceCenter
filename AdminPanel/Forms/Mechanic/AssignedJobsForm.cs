@@ -1,13 +1,8 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
 using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms;
 using System.Data.SqlClient;
+using System.Windows.Forms;
+using VehicleServiceCenter.Database;
 
 namespace VehicleServiceCenter.Forms.Mechanic
 {
@@ -21,31 +16,37 @@ namespace VehicleServiceCenter.Forms.Mechanic
 
         private void AssignedJobsForm_Load(object sender, EventArgs e)
         {
-            lblLoggedIn.Text = "Logged in: " + Session.Username + " (Mechanic)";
+            string displayUser = string.IsNullOrEmpty(Session.Username) ? "Mechanic" : Session.Username;
+            lblLoggedIn.Text = "Logged in: " + displayUser + " (Mechanic)";
+            MechanicNav.SyncBookingsToJobs();
             LoadJobs("");
         }
 
         void LoadJobs(string keyword)
         {
-            SqlConnection con = new SqlConnection("Data Source=.\\SQLEXPRESS;Initial Catalog=VehicleServiceCenterDB;User ID=sa;Password=12345@54321;");
+            try
+            {
+                SqlConnection con = DbConnection.GetConnection();
+                string sql = "SELECT JobID, BookingID, CustomerName, VehicleNumber, ServiceType, AssignedDate, JobStatus AS Status, StartDate, CompletionDate FROM Jobs";
+                if (keyword != "")
+                {
+                    sql += " WHERE JobID LIKE @k OR CustomerName LIKE @k OR VehicleNumber LIKE @k OR ServiceType LIKE @k";
+                }
+                sql += " ORDER BY JobID";
 
-            string sql = @"SELECT j.JobID, j.BookingID, c.CustomerName, b.VehicleNumber,
-                                  b.ServiceType, b.BookingDate AS AssignedDate,
-                                  j.Status, j.StartDate, j.CompletionDate
-                           FROM Jobs j
-                           JOIN Bookings b ON j.BookingID = b.BookingID
-                           JOIN Customers c ON b.CustomerID = c.CustomerID
-                           WHERE j.MechanicID = @m";
-            if (keyword != "")
-                sql += " AND (j.JobID LIKE @k OR c.CustomerName LIKE @k OR b.VehicleNumber LIKE @k)";
-            sql += " ORDER BY j.JobID";
-
-            SqlDataAdapter da = new SqlDataAdapter(sql, con);
-            da.SelectCommand.Parameters.AddWithValue("@m", Session.UserId);
-            da.SelectCommand.Parameters.AddWithValue("@k", "%" + keyword + "%");
-            DataTable dt = new DataTable();
-            da.Fill(dt);
-            dgvJobs.DataSource = dt;
+                SqlDataAdapter da = new SqlDataAdapter(sql, con);
+                if (keyword != "")
+                {
+                    da.SelectCommand.Parameters.AddWithValue("@k", "%" + keyword + "%");
+                }
+                DataTable dt = new DataTable();
+                da.Fill(dt);
+                dgvJobs.DataSource = dt;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Error: " + ex.Message);
+            }
         }
 
         private void btnSearch_Click(object sender, EventArgs e)
@@ -56,8 +57,13 @@ namespace VehicleServiceCenter.Forms.Mechanic
         private void btnRefresh_Click(object sender, EventArgs e)
         {
             txtSearch.Clear();
-            txtJobId.Clear(); txtBookingId.Clear(); txtCustomer.Clear();
-            txtVehicle.Clear(); txtService.Clear(); txtAssignedDate.Clear();
+            txtJobId.Clear();
+            txtBookingId.Clear();
+            txtCustomer.Clear();
+            txtVehicle.Clear();
+            txtService.Clear();
+            txtAssignedDate.Clear();
+            MechanicNav.SyncBookingsToJobs();
             LoadJobs("");
         }
 
@@ -65,13 +71,19 @@ namespace VehicleServiceCenter.Forms.Mechanic
         {
             if (e.RowIndex < 0) return;
             DataGridViewRow r = dgvJobs.Rows[e.RowIndex];
-            txtJobId.Text = r.Cells["JobID"].Value.ToString();
-            txtBookingId.Text = r.Cells["BookingID"].Value.ToString();
-            txtCustomer.Text = r.Cells["CustomerName"].Value.ToString();
-            txtVehicle.Text = r.Cells["VehicleNumber"].Value.ToString();
-            txtService.Text = r.Cells["ServiceType"].Value.ToString();
-            txtAssignedDate.Text = Convert.ToDateTime(r.Cells["AssignedDate"].Value)
-                                          .ToString("dd/MM/yyyy");
+            txtJobId.Text     = r.Cells["JobID"].Value != null ? r.Cells["JobID"].Value.ToString() : "";
+            txtBookingId.Text = r.Cells["BookingID"].Value != null ? r.Cells["BookingID"].Value.ToString() : "";
+            txtCustomer.Text  = r.Cells["CustomerName"].Value != null ? r.Cells["CustomerName"].Value.ToString() : "";
+            txtVehicle.Text   = r.Cells["VehicleNumber"].Value != null ? r.Cells["VehicleNumber"].Value.ToString() : "";
+            txtService.Text   = r.Cells["ServiceType"].Value != null ? r.Cells["ServiceType"].Value.ToString() : "";
+            if (r.Cells["AssignedDate"].Value != null && r.Cells["AssignedDate"].Value != DBNull.Value)
+            {
+                txtAssignedDate.Text = Convert.ToDateTime(r.Cells["AssignedDate"].Value).ToString("dd/MM/yyyy");
+            }
+            else
+            {
+                txtAssignedDate.Clear();
+            }
         }
 
         private void btnViewDetails_Click(object sender, EventArgs e)
