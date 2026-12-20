@@ -2,6 +2,7 @@ using System;
 using System.Data.SqlClient;
 using System.Windows.Forms;
 using VehicleServiceCenter.Database;
+using VehicleServiceCenter.Forms.Admin;
 using VehicleServiceCenter.Forms.Receptionist;
 
 namespace VehicleServiceCenter.Forms
@@ -40,7 +41,13 @@ namespace VehicleServiceCenter.Forms
                     dr.Close();
                     con.Close();
 
-                    if (role == "Receptionist")
+                    if (role == "Admin")
+                    {
+                        AdminDashboardForm dash = new AdminDashboardForm(fullName);
+                        dash.Show();
+                        this.Hide();
+                    }
+                    else if (role == "Receptionist")
                     {
                         ReceptionistDashboardForm dash = new ReceptionistDashboardForm(fullName);
                         dash.Show();
@@ -48,7 +55,7 @@ namespace VehicleServiceCenter.Forms
                     }
                     else
                     {
-                        MessageBox.Show("Please login with a Receptionist account!");
+                        MessageBox.Show("Welcome " + fullName + " (" + role + ")!");
                     }
                 }
                 else
